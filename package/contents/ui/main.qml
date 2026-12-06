@@ -938,10 +938,39 @@ PlasmoidItem {
                 visible: root.serverAlive
                 opacity: root.webViewOpacity
                 backgroundColor: "#1e1e2e"
+                settings.javascriptCanOpenWindows: true
 
 
                 onNewWindowRequested: (request) => {
-                    Qt.openUrlExternally(request.url)
+                    const target = request.requestedUrl.toString()
+                    if (target !== "")
+                        Qt.openUrlExternally(target)
+                }
+
+                // Open links from the chat in the user's browser instead of
+                // navigating the embedded OpenCode UI away from its own origin.
+                onNavigationRequested: (request) => {
+                    if (request.navigationType !== WebEngineNavigationRequest.LinkClickedNavigation)
+                        return
+
+                    // QML does not expose QUrl's scheme/host/port helpers, so
+                    // compare the serialized URL against the local server URL.
+                    const text = request.url.toString()
+                    const colon = text.indexOf(":")
+                    const scheme = colon > 0 ? text.substring(0, colon).toLowerCase() : ""
+                    if (scheme === "http" || scheme === "https") {
+                        const local = root.serverUrl
+                        if (text === local ||
+                            text.startsWith(local + "/") ||
+                            text.startsWith(local + "?") ||
+                            text.startsWith(local + "#"))
+                            return
+                    } else if (scheme !== "mailto" && scheme !== "tel") {
+                        return
+                    }
+
+                    request.reject()
+                    Qt.openUrlExternally(text)
                 }
             }
 
